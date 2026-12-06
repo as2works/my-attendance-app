@@ -211,6 +211,7 @@ const AdminManualTour: React.FC = () => (
     <RelatedLinks
       items={[
         { href: adminManualHref('daily'), label: '毎日の確認と消込', note: 'いちばんよく使う画面' },
+        { href: adminManualHref('nomination'), label: 'プライベートレッスンの指名', note: 'マスから指を付ける' },
         { href: adminManualHref('setup'), label: 'シーズン準備の流れ', note: '開始時の順番' },
         { href: GENERAL_MANUAL_PATH, label: 'みなさん向けガイド', note: '入力する人へ渡す' },
       ]}
@@ -221,7 +222,7 @@ const AdminManualTour: React.FC = () => (
         '左メニュー6系統の役割が言える',
         'グループ切替と「全員」の違いが分かる',
         '未消込バッジの意味が分かる',
-        '予定のマス編集は「一般画面へ」だと分かる',
+        '〇×の直しは「一般画面へ」、指名は確認・消込のマスだと分かる',
       ]}
     />
   </AdminManualShell>

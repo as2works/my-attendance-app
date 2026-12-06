@@ -81,6 +81,17 @@ const items: FaqItem[] = [
     link: { href: adminManualHref('edit'), label: '一般画面で予定を直す' },
   },
   {
+    symptom: '指を付けたい／外したいが、一般画面では触れない',
+    cause:
+      '指／指AM／指PM は管理者の確認・消込からのみ変更できます。メンバー編集では指名日はロックされます。',
+    steps: [
+      '確認・消込で対象のマスをクリックする',
+      '指／指AM／指PM を選ぶ（外すときは「指名を戻す…」）',
+      '寮ならパネル内の宿泊チェックも合わせる',
+    ],
+    link: { href: adminManualHref('nomination'), label: 'プライベートレッスンの指名' },
+  },
+  {
     symptom: '一般画面から管理者に戻ったら、一覧が空／古い',
     cause: '戻ったあとに再取得しますが、表示月が違うと空に見えたり、古い月を見ていることがあります。',
     steps: ['月送りで対象月に合わせる', '必要なら再読み込みする'],
@@ -198,6 +209,7 @@ const AdminManualFaq: React.FC = () => (
         { href: adminManualHref('setup'), label: 'シーズン準備の流れ', note: '最初から見直す' },
         { href: adminManualHref('tour'), label: '画面の全体像' },
         { href: adminManualHref('daily'), label: '毎日の確認と消込' },
+        { href: adminManualHref('nomination'), label: 'プライベートレッスンの指名' },
       ]}
     />
 

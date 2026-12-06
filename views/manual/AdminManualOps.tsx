@@ -128,14 +128,15 @@ export const AdminManualDaily: React.FC = () => (
             ・マスが<strong className="text-slate-900">空</strong>
             … まだ予定が入っていない（未入力）
           </li>
-          <li>・〇／×／△／AM／PM … その日の出勤予定（管理者一覧では宿泊は出さない）</li>
+          <li>・〇／×／△／AM／PM／指 … その日の出勤予定（「全員」表示では宿泊の見た目は付けません）</li>
           <li>
             ・ヘッダー下の<strong className="text-slate-900">出勤人数</strong>
-            … 〇／AM／PM の合計。タイトルをクリックすると説明が出ます。数字にマウスを乗せると記号別内訳
+            … 〇／AM／PM／指系の合計。タイトルをクリックすると説明が出ます。数字にマウスを乗せると記号別内訳
           </li>
           <li>
-            ・寮グループではその下に<strong className="text-slate-900">宿泊人数</strong>
-            … その日の宿泊チェックがONの人数（入寮日含む）。「全員」では寮グループの人だけ合算
+            ・寮グループを<strong className="text-slate-900">単独表示</strong>しているとき、その下に
+            <strong className="text-slate-900">宿泊人数</strong>
+            … その日の宿泊チェックがONの人数（入寮日含む）。「全員」では宿泊人数行は出しません
           </li>
           <li>
             ・日付（曜日・日）をクリックすると<strong className="text-slate-900">その日だけ</strong>
@@ -145,9 +146,15 @@ export const AdminManualDaily: React.FC = () => (
         </ul>
         <div className="mt-4">
           <WarnBox>
-            この一覧のマスは、管理者パネル上では直接クリックして編集できません。
+            マスをクリックすると、プライベートレッスンの
+            <strong className="mx-1 text-slate-900">指名（指）</strong>
+            を付けたり戻したりできます（
+            <a href={adminManualHref('nomination')} className="mx-1 font-bold text-teal-800 underline">
+              プライベートレッスンの指名
+            </a>
+            ）。
             <br />
-            直すときはヘッダーの「一般画面へ」を使います（
+            通常の〇×の入力・直しは、ヘッダーの「一般画面へ」から行います（
             <a href={adminManualHref('edit')} className="mx-1 font-bold text-teal-800 underline">
               一般画面で予定を直す
             </a>
@@ -235,6 +242,7 @@ export const AdminManualDaily: React.FC = () => (
 
     <RelatedLinks
       items={[
+        { href: adminManualHref('nomination'), label: 'プライベートレッスンの指名' },
         { href: adminManualHref('edit'), label: '一般画面で予定を直す' },
         { href: adminManualHref('tour'), label: '画面の全体像' },
         { href: adminManualHref('csv'), label: '出勤CSVを出す' },
@@ -267,9 +275,13 @@ export const AdminManualEdit: React.FC = () => (
       }
       lead={
         <>
-          予定一覧のマスは、管理者パネル上では直接編集できません。
+          〇×などの通常の直しは、「一般画面へ」から一般と同じ編集画面で行います。
           <br />
-          空欄を埋める・間違った記号を直すときは、「一般画面へ」を使います。
+          プライベートレッスンの指名（指）だけは、確認・消込のマスから付けます（
+          <a href={adminManualHref('nomination')} className="mx-1 font-bold text-teal-800 underline">
+            指名の手順
+          </a>
+          ）。
         </>
       }
     />

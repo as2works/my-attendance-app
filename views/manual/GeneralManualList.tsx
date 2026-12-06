@@ -79,6 +79,9 @@ const GeneralManualList: React.FC = () => (
             { s: '△', l: 'まだ未定', c: 'bg-orange-100 text-orange-800 border-orange-200' },
             { s: 'AM', l: '午前だけ', c: 'bg-sky-50 text-sky-800 border-sky-100' },
             { s: 'PM', l: '午後だけ', c: 'bg-violet-50 text-violet-800 border-violet-100' },
+            { s: '指', l: '指名（終日）', c: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+            { s: '指AM', l: '指名（午前）', c: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+            { s: '指PM', l: '指名（午後）', c: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
             { s: '（空）', l: 'まだ決まっていない', c: 'bg-white text-slate-500 border-slate-200' },
           ].map((x) => (
             <div key={x.s} className={`rounded-xl border px-2.5 py-3 text-center ${x.c}`}>
@@ -87,12 +90,20 @@ const GeneralManualList: React.FC = () => (
             </div>
           ))}
         </div>
-        <div className="mt-5 rounded-2xl border border-yellow-200 bg-yellow-50 p-4 sm:p-5">
+        <div className="mt-5 rounded-2xl border border-teal-200 bg-teal-50/80 p-4 sm:p-5">
+          <p className="text-xs font-bold text-teal-900">プライベートレッスンの「指」について</p>
+          <p className="mt-2 text-sm font-medium leading-relaxed text-slate-700">
+            「指」は役職の人が付けた指名です。一覧には出ますが、自分では選べません。
+            <br />
+            指の日は編集画面でも変えられません。変更が必要なときは、必ず役職の人に相談してください。
+          </p>
+        </div>
+        <div className="mt-4 rounded-2xl border border-yellow-200 bg-yellow-50 p-4 sm:p-5">
           <p className="text-xs font-bold text-yellow-900">
             寮の人向け（宿泊チェックがあるグループだけ）
           </p>
           <p className="mt-2 text-sm font-medium leading-relaxed text-slate-700">
-            宿泊ONの日は黄色いマスになり、入寮・退寮の境目は 〇in／〇out のように見えることがあります。入れ方のくわしい手順は
+            宿泊ONの日は黄色いマスになり、入寮・退寮の境目は 〇in／〇out や 指in のように見えることがあります。入れ方のくわしい手順は
             <a
               href={generalManualHref('register-lodging')}
               className="mx-1 font-bold text-teal-700 underline decoration-teal-300 underline-offset-2"

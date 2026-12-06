@@ -88,6 +88,7 @@ export type AdminManualSlug =
   | 'index'
   | 'tour'
   | 'daily'
+  | 'nomination'
   | 'edit'
   | 'csv'
   | 'setup'
@@ -128,6 +129,16 @@ export const ADMIN_MANUAL_PAGES: ManualNavPage[] = [
     title: '毎日の確認と消込',
     short: '確認と消込',
     desc: '予定一覧、「全員」表示、履歴の確認、未消込の消し方',
+    inToc: true,
+    section: '毎日の作業',
+    emphasize: true,
+  },
+  {
+    slug: 'nomination',
+    path: `${ADMIN_MANUAL_PATH}/nomination`,
+    title: 'プライベートレッスンの指名',
+    short: '指名（指）',
+    desc: '確認・消込のマスから指／指AM／指PMを付ける。メンバーは変更不可',
     inToc: true,
     section: '毎日の作業',
     emphasize: true,

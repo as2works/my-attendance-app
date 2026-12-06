@@ -45,6 +45,23 @@ const items: Array<{ q: string; a: React.ReactNode }> = [
     ),
   },
   {
+    q: '「指」と出ている日を変えられない',
+    a: (
+      <>
+        「指」（指AM／指PMも含む）は、役職の人が付けたプライベートレッスンの指名です。
+        <br />
+        自分では付け替えできません。変更が必要なときは役職の人に相談してください。記号の見方は
+        <a
+          href={generalManualHref('list')}
+          className="mx-1 font-bold text-teal-700 underline decoration-teal-300 underline-offset-2"
+        >
+          一覧画面の見方
+        </a>
+        にも書いてあります。
+      </>
+    ),
+  },
+  {
     q: '「未保存です」と出ている',
     a: (
       <>

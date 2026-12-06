@@ -7,6 +7,7 @@ import {
 } from '../../services/manualPath';
 import AdminManualFaq from './AdminManualFaq';
 import AdminManualIndex from './AdminManualIndex';
+import AdminManualNomination from './AdminManualNomination';
 import { AdminManualCsv, AdminManualDaily, AdminManualEdit } from './AdminManualOps';
 import {
   AdminManualGroups,
@@ -50,6 +51,8 @@ const AdminManual: React.FC = () => {
       return <AdminManualTour />;
     case 'daily':
       return <AdminManualDaily />;
+    case 'nomination':
+      return <AdminManualNomination />;
     case 'edit':
       return <AdminManualEdit />;
     case 'csv':
