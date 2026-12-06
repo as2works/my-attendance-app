@@ -21,7 +21,7 @@ import {
 import {
   STATUS_COLORS,
   STATUS_LABELS,
-  getStatusOptions,
+  getLegendStatuses,
   statusGlyphClass,
   statusColorClass,
   LODGING_OVERNIGHT_CELL_CLASS,
@@ -209,7 +209,7 @@ const MainList: React.FC<MainListProps> = ({
   const showLodgingLegend = isAllMode
     ? lodgingGroupIds.size > 0
     : !!currentGroup?.hasLodgingStatuses;
-  const legendStatuses = getStatusOptions().filter((s) => s !== '-');
+  const legendStatuses = getLegendStatuses();
   const scheduleByUserDate = useMemo(() => {
     const map = new Map<string, Schedule>();
     for (const s of schedules) {

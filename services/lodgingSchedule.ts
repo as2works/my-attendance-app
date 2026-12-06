@@ -1,7 +1,7 @@
 import { AttendanceStatus } from '../types';
 
-/** 出勤として保存・入力する記号（寮 in/out 複合は含まない） */
-export const WORK_STATUSES = ['〇', '×', '△', 'AM', 'PM', '-'] as const;
+/** 出勤として保存する記号（寮 in/out 複合は含まない。指名含む） */
+export const WORK_STATUSES = ['〇', '×', '△', 'AM', 'PM', '指', '指AM', '指PM', '-'] as const;
 export type WorkStatus = (typeof WORK_STATUSES)[number];
 
 const WORK_STATUS_SET = new Set<string>(WORK_STATUSES);
@@ -48,7 +48,12 @@ export function normalizeScheduleFields(
   }
   if (
     options?.legacyOvernightWork &&
-    (status === '〇' || status === 'AM' || status === 'PM')
+    (status === '〇' ||
+      status === 'AM' ||
+      status === 'PM' ||
+      status === '指' ||
+      status === '指AM' ||
+      status === '指PM')
   ) {
     return { status, lodgingOvernight: true };
   }
@@ -85,17 +90,24 @@ export function lodgingEdge(
   return 'none';
 }
 
-const GLYPH_IN_OUT_BASES = new Set(['〇', '×', '△', 'AM', 'PM']);
+const GLYPH_IN_OUT_BASES = new Set(['〇', '×', '△', 'AM', 'PM', '指', '指AM', '指PM']);
 
-/** 寮グループ一覧用。出勤記号 + in/out を合成（〇in / AM out / △in など） */
+/** 寮グループ一覧用。出勤記号 + in/out を合成（〇in / AM out / 指PM in など） */
 export function displayScheduleGlyph(
   status: AttendanceStatus,
   edge: LodgingEdge
 ): string {
   if (status === '-') return '';
   if ((edge === 'in' || edge === 'out') && GLYPH_IN_OUT_BASES.has(status)) {
-    // AM/PM は英字なので半角スペースを挟んで読みやすくする
-    if (status === 'AM' || status === 'PM') return `${status} ${edge}`;
+    // 英字を含む記号は半角スペースを挟んで読みやすくする
+    if (
+      status === 'AM' ||
+      status === 'PM' ||
+      status === '指AM' ||
+      status === '指PM'
+    ) {
+      return `${status} ${edge}`;
+    }
     return `${status}${edge}`;
   }
   return status;
@@ -108,7 +120,7 @@ export function formatScheduleChangeLabel(
 ): string {
   const work = status === '-' ? '未入力' : status;
   if (!lodgingOvernight) return work;
-  if (status === '〇' || status === '×') return `${status}・宿泊`;
+  if (status === '〇' || status === '×' || status === '指') return `${status}・宿泊`;
   return `${work}・宿泊`;
 }
 

@@ -9,6 +9,7 @@ import { db } from '../services/database';
 import { getStatusOptions, STATUS_COLORS } from '../constants';
 import { buildHistoryMessage, isNewScheduleInput } from '../services/historyMessage';
 import { normalizeScheduleFields } from '../services/lodgingSchedule';
+import { isNominationStatus } from '../services/nominationStatus';
 
 interface EditScheduleProps {
   user: User;
@@ -109,7 +110,12 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
         setInitialSchedules(fullMap);
         setLocalSchedules((prev) => {
           const next = { ...fullMap };
-          for (const date of dirtyDatesRef.current) {
+          for (const date of [...dirtyDatesRef.current]) {
+            // サーバ側で指名ロック済みの日は下書きを捨て、表示ずれを防ぐ
+            if (isNominationStatus(fullMap[date]?.status)) {
+              dirtyDatesRef.current.delete(date);
+              continue;
+            }
             if (prev[date]) next[date] = prev[date];
           }
           return next;
@@ -150,6 +156,8 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
   }, [datesInRange, showNeedsInputOnly, localSchedules, initialSchedules]);
 
   const patchDay = (date: string, patch: Partial<DayDraft>) => {
+    // 指名日はメンバー変更不可（管理者の確認・消込から変更）
+    if (isNominationStatus(dayOf(initialSchedules, date).status)) return;
     dirtyDatesRef.current.add(date);
     setLocalSchedules((prev) => {
       const cur = prev[date] || emptyDay();
@@ -177,7 +185,9 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
       }[] = [];
       datesInRange.forEach((date) => {
         const oldVal = dayOf(initialSchedules, date);
+        if (isNominationStatus(oldVal.status)) return;
         const newVal = dayOf(localSchedules, date);
+        if (isNominationStatus(newVal.status)) return;
         if (
           oldVal.status !== newVal.status ||
           (hasLodging && oldVal.lodgingOvernight !== newVal.lodgingOvernight)
@@ -367,9 +377,11 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
               const { label } = formatDateLabel(dateStr);
               const draft = dayOf(localSchedules, dateStr);
               const initial = dayOf(initialSchedules, dateStr);
+              const nominationLocked = isNominationStatus(initial.status);
               const isChanged =
-                draft.status !== initial.status ||
-                (hasLodging && draft.lodgingOvernight !== initial.lodgingOvernight);
+                !nominationLocked &&
+                (draft.status !== initial.status ||
+                  (hasLodging && draft.lodgingOvernight !== initial.lodgingOvernight));
               const tone = getDayTone(dateStr, config.holidays || []);
 
               return (
@@ -401,26 +413,53 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
                           変更
                         </span>
                       )}
-                    </div>
-
-                    <div className={optionsWrapClass}>
-                      {statusOptions.map((opt) =>
-                        renderStatusButton(dateStr, opt, draft.status)
+                      {nominationLocked && (
+                        <span className="w-fit px-1.5 py-0.5 bg-emerald-100 text-emerald-800 text-[9px] font-black rounded-full">
+                          指名・変更不可
+                        </span>
                       )}
                     </div>
 
+                    {nominationLocked ? (
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <div
+                          className={`h-9 sm:h-10 w-fit min-w-[3rem] px-3 rounded-lg flex items-center justify-center border-2 font-black ${STATUS_COLORS[initial.status]}`}
+                        >
+                          {initial.status}
+                        </div>
+                        <p className="text-[10px] sm:text-[11px] font-bold text-slate-500 leading-snug">
+                          指名のため変更できません。変更が必要な場合は役職者へご相談ください。
+                        </p>
+                      </div>
+                    ) : (
+                      <div className={optionsWrapClass}>
+                        {statusOptions.map((opt) =>
+                          renderStatusButton(dateStr, opt, draft.status)
+                        )}
+                      </div>
+                    )}
+
                     {hasLodging && (
                       <label
-                        className={`flex flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-2 cursor-pointer select-none ${
-                          draft.lodgingOvernight
+                        className={`flex flex-col items-center justify-center gap-1 rounded-xl border-2 px-1 py-2 select-none ${
+                          nominationLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+                        } ${
+                          (nominationLocked
+                            ? initial.lodgingOvernight
+                            : draft.lodgingOvernight)
                             ? 'border-yellow-300 bg-yellow-100/75 text-yellow-900'
                             : 'border-slate-100 bg-white text-slate-400'
                         }`}
                       >
                         <input
                           type="checkbox"
-                          className="w-4 h-4 rounded border-slate-300 text-yellow-600 focus:ring-yellow-200"
-                          checked={draft.lodgingOvernight}
+                          className="w-4 h-4 rounded border-slate-300 text-yellow-600 focus:ring-yellow-200 disabled:cursor-not-allowed"
+                          checked={
+                            nominationLocked
+                              ? initial.lodgingOvernight
+                              : draft.lodgingOvernight
+                          }
+                          disabled={nominationLocked}
                           onChange={(e) =>
                             patchDay(dateStr, { lodgingOvernight: e.target.checked })
                           }

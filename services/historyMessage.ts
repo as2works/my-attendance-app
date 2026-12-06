@@ -44,16 +44,19 @@ export function isNewScheduleInput(changes: ScheduleChange[]): boolean {
 export function buildHistoryMessage(
   userName: string,
   changes: ScheduleChange[],
-  options?: { includeLodging?: boolean }
+  options?: { includeLodging?: boolean; byAdmin?: boolean }
 ): string {
   if (changes.length === 0) {
-    return `${userName}さんが予定を確認しました。`;
+    return options?.byAdmin
+      ? `管理者が${userName}さんの予定を確認しました。`
+      : `${userName}さんが予定を確認しました。`;
   }
 
   const includeLodging = !!options?.includeLodging;
+  const byAdmin = !!options?.byAdmin;
   const sorted = [...changes].sort((a, b) => a.date.localeCompare(b.date));
 
-  if (isNewScheduleInput(sorted)) {
+  if (!byAdmin && isNewScheduleInput(sorted)) {
     const start = formatDay(sorted[0].date);
     const end = formatDay(sorted[sorted.length - 1].date);
     return `${userName}さんが予定を新規入力しました。（${start}～${end}）`;
@@ -64,5 +67,8 @@ export function buildHistoryMessage(
     const to = changeLabel(c.newStatus, c.newLodging, includeLodging);
     return `　　${formatDay(c.date)}：${from}→${to}`;
   });
+  if (byAdmin) {
+    return `管理者が${userName}さんの予定を変更しました。\n${lines.join('\n')}`;
+  }
   return `${userName}さんが予定を変更しました。\n${lines.join('\n')}`;
 }

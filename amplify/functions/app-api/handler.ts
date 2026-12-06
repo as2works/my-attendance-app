@@ -42,7 +42,9 @@ type WorkspaceRecord = {
 const DEFAULT_WORKSPACE_ID = 'default';
 const PORTAL_CONFIG_ID = '_portal';
 const DEFAULT_GROUP_IDS = { DORM: 'dorm', HOME: 'home' } as const;
-const BASE_STATUSES = new Set(['〇', '×', '△', 'AM', 'PM', '-']);
+const BASE_STATUSES = new Set(['〇', '×', '△', 'AM', 'PM', '指', '指AM', '指PM', '-']);
+/** プライベートレッスン指名。設定・変更は ADMIN のみ */
+const NOMINATION_STATUSES = new Set(['指', '指AM', '指PM']);
 /** 読み取り時のみ許容（保存時は BASE に正規化） */
 const LEGACY_COMPOUND_STATUSES: Record<string, { status: string; lodgingOvernight: boolean }> = {
   '〇in': { status: '〇', lodgingOvernight: true },
@@ -185,6 +187,10 @@ function isStatusAllowed(_group: GroupRecord, status: string) {
   return BASE_STATUSES.has(status) || status in LEGACY_COMPOUND_STATUSES;
 }
 
+function isNominationStatus(status: string | null | undefined): boolean {
+  return !!status && NOMINATION_STATUSES.has(status);
+}
+
 function normalizeScheduleFields(
   statusRaw: string | null | undefined,
   lodgingRaw: boolean | null | undefined,
@@ -199,7 +205,10 @@ function normalizeScheduleFields(
   if (compound) {
     return { status: compound.status, lodgingOvernight: compound.lodgingOvernight };
   }
-  if (legacyOvernightWork && (status === '〇' || status === 'AM' || status === 'PM')) {
+  if (
+    legacyOvernightWork &&
+    (status === '〇' || status === 'AM' || status === 'PM' || isNominationStatus(status))
+  ) {
     return { status, lodgingOvernight: true };
   }
   return { status, lodgingOvernight: false };
@@ -210,6 +219,38 @@ function toStoredScheduleFields(
   lodgingOvernight?: boolean | null
 ): { status: string; lodgingOvernight: boolean } {
   return normalizeScheduleFields(statusRaw, lodgingOvernight, false);
+}
+
+/**
+ * 指名日の変更・指名への変更は ADMIN のみ。
+ * GENERAL が指名日を触ろうとしたら拒否する。
+ */
+async function assertNominationWriteAllowed(
+  session: Session,
+  userId: string,
+  date: string,
+  nextStatusRaw: string,
+  nextLodging: boolean | null | undefined,
+  group: GroupRecord
+) {
+  if (session.role === 'ADMIN' || session.role === 'OWNER') return;
+  const stored = toStoredScheduleFields(
+    nextStatusRaw,
+    group.hasLodgingStatuses ? !!nextLodging : false
+  );
+  const { data: existing } = await client.models.Schedule.get({ userId, date });
+  const prev = normalizeScheduleFields(
+    existing?.status,
+    existing?.lodgingOvernight as boolean | null | undefined,
+    !!group.hasLodgingStatuses
+  );
+  const statusChanged = prev.status !== stored.status;
+  const lodgingChanged =
+    group.hasLodgingStatuses && prev.lodgingOvernight !== stored.lodgingOvernight;
+  if (!statusChanged && !lodgingChanged) return;
+  if (isNominationStatus(prev.status) || isNominationStatus(stored.status)) {
+    fail('FORBIDDEN', 'nomination status requires admin');
+  }
 }
 
 function monthBounds(year: number, month: number) {
@@ -1591,6 +1632,16 @@ export const handler = async (event: { arguments: Args }) => {
             fail('INVALID_STATUS', update.status);
           }
         }
+        for (const update of updates) {
+          await assertNominationWriteAllowed(
+            session,
+            update.userId,
+            update.date,
+            update.status,
+            update.lodgingOvernight,
+            group
+          );
+        }
         const chunkSize = 25;
         for (let i = 0; i < updates.length; i += chunkSize) {
           const chunk = updates.slice(i, i + chunkSize);
@@ -1623,6 +1674,16 @@ export const handler = async (event: { arguments: Args }) => {
           if (!isStatusAllowed(group, update.status)) {
             fail('INVALID_STATUS', update.status);
           }
+        }
+        for (const update of updates) {
+          await assertNominationWriteAllowed(
+            session,
+            userId,
+            update.date,
+            update.status,
+            update.lodgingOvernight,
+            group
+          );
         }
         const chunkSize = 25;
         for (let i = 0; i < updates.length; i += chunkSize) {

@@ -24,7 +24,7 @@ import {
   normalizeEmployeeId,
   sortUsersForAllGroupsView,
 } from '../types';
-import { statusColorClass, LODGING_OVERNIGHT_CELL_CLASS } from '../constants';
+import { statusColorClass, LODGING_OVERNIGHT_CELL_CLASS, STATUS_COLORS } from '../constants';
 import {
   displayScheduleGlyph,
   extendRangeWithPrevDay,
@@ -43,6 +43,14 @@ import {
   monthIntersectsSeason,
 } from '../services/calendarTone';
 import { exportAllAttendanceCsv } from '../services/exportAttendanceCsv';
+import { buildHistoryMessage } from '../services/historyMessage';
+import {
+  NOMINATION_STATUSES,
+  NOMINATION_REVERT_STATUSES,
+  formatNominationDateLabel,
+  isNominationStatus,
+  isWorkAttendanceStatus,
+} from '../services/nominationStatus';
 
 type OverviewDayCol = {
   date: string;
@@ -52,10 +60,26 @@ type OverviewDayCol = {
   isMonthStart: boolean;
 };
 
-/** 管理者の日別出勤人数に含める記号（一般画面には出さない） */
-const WORK_ATTENDANCE_STATUSES = new Set<AttendanceStatus>(['〇', 'AM', 'PM']);
+const WORK_ATTENDANCE_BREAKDOWN_KEYS = [
+  '〇',
+  'AM',
+  'PM',
+  '指',
+  '指AM',
+  '指PM',
+] as const;
 
-const WORK_ATTENDANCE_BREAKDOWN_KEYS = ['〇', 'AM', 'PM'] as const;
+type NominationPickerState = {
+  user: User;
+  date: string;
+  /** 開いた時点の出勤記号（保存判定用） */
+  status: AttendanceStatus;
+  /** 開いた時点の宿泊（保存判定用） */
+  savedLodgingOvernight: boolean;
+  /** ダイアログ上で編集中の宿泊 */
+  lodgingOvernight: boolean;
+  mode: 'main' | 'revert';
+};
 
 type CountTipKind = 'work' | 'lodge';
 
@@ -219,6 +243,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   /** 出勤人数／宿泊人数の説明ヒント */
   const [countTip, setCountTip] = useState<CountTipKind | null>(null);
   const countTipRef = useRef<HTMLTableSectionElement>(null);
+  /** 確認・消込セルからの指名変更 */
+  const [nominationPicker, setNominationPicker] = useState<NominationPickerState | null>(null);
+  const [nominationSaving, setNominationSaving] = useState(false);
   const [isUpdating, setIsUpdating] = useState(!hasBootData);
   const [currentMonth, setCurrentMonth] = useState(() =>
     hasBootData ? initialData!.month : new Date().getMonth()
@@ -790,6 +817,102 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const applyNominationStatus = async (
+    picker: NominationPickerState,
+    nextStatus: AttendanceStatus
+  ) => {
+    if (nominationSaving) return;
+    const hasLodging = lodgingGroupIds.has(picker.user.groupId);
+    const nextLodging = hasLodging ? !!picker.lodgingOvernight : false;
+    const statusChanged = nextStatus !== picker.status;
+    const lodgingChanged = hasLodging && nextLodging !== picker.savedLodgingOvernight;
+    if (!statusChanged && !lodgingChanged) {
+      setNominationPicker(null);
+      return;
+    }
+
+    const dateLabel = formatNominationDateLabel(picker.date);
+    const nextLabel = nextStatus === '-' ? '未入力' : nextStatus;
+    const lodgingLabel = hasLodging
+      ? nextLodging
+        ? '・宿泊あり'
+        : '・宿泊なし'
+      : '';
+    const okConfirm = window.confirm(
+      `${picker.user.name}さんの ${dateLabel} を「${nextLabel}${lodgingLabel}」に変更してよいですか？`
+    );
+    if (!okConfirm) return;
+
+    setNominationSaving(true);
+    try {
+      const message = buildHistoryMessage(
+        picker.user.name,
+        [
+          {
+            date: picker.date,
+            oldStatus: picker.status,
+            newStatus: nextStatus,
+            oldLodging: picker.savedLodgingOvernight,
+            newLodging: nextLodging,
+          },
+        ],
+        { includeLodging: hasLodging, byAdmin: true }
+      );
+      await db.saveUserSchedules({
+        userId: picker.user.id,
+        userName: picker.user.name,
+        groupId: picker.user.groupId,
+        updates: [
+          {
+            date: picker.date,
+            status: nextStatus,
+            lodgingOvernight: nextLodging,
+          },
+        ],
+        message,
+        isProcessed: false,
+      });
+      setSchedules((prev) => {
+        const map = new Map(prev.map((s) => [`${s.userId}|${s.date}`, s]));
+        const key = `${picker.user.id}|${picker.date}`;
+        if (nextStatus === '-' && !nextLodging) {
+          map.delete(key);
+        } else {
+          map.set(key, {
+            userId: picker.user.id,
+            date: picker.date,
+            status: nextStatus,
+            lodgingOvernight: nextLodging,
+          });
+        }
+        return Array.from(map.values());
+      });
+      if (!isAllMode) {
+        void refreshData(currentYear, currentMonth, {
+          users: false,
+          schedules: false,
+          counts: true,
+          config: false,
+          histories: true,
+        });
+      } else {
+        void refreshData(currentYear, currentMonth, {
+          users: false,
+          schedules: false,
+          counts: true,
+          config: false,
+          histories: false,
+        });
+      }
+      setNominationPicker(null);
+    } catch (err) {
+      console.error(err);
+      alert('変更に失敗しました。通信状況を確認してもう一度お試しください。');
+    } finally {
+      setNominationSaving(false);
+    }
+  };
+
   const getDayName = (dow: number) => ['日', '月', '火', '水', '木', '金', '土'][dow];
   const seasonStart = config?.seasonStartDate || '';
   const seasonEnd = config?.seasonEndDate || '';
@@ -911,12 +1034,19 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const parts = new Map<string, Record<(typeof WORK_ATTENDANCE_BREAKDOWN_KEYS)[number], number>>();
     for (const col of visibleDayCols) {
       totals.set(col.date, 0);
-      parts.set(col.date, { '〇': 0, AM: 0, PM: 0 });
+      parts.set(col.date, {
+        '〇': 0,
+        AM: 0,
+        PM: 0,
+        '指': 0,
+        '指AM': 0,
+        '指PM': 0,
+      });
     }
     for (const user of filteredUsers) {
       for (const col of visibleDayCols) {
         const st = statusByUserDate.get(`${user.id}|${col.date}`) || '-';
-        if (!WORK_ATTENDANCE_STATUSES.has(st)) continue;
+        if (!isWorkAttendanceStatus(st)) continue;
         totals.set(col.date, (totals.get(col.date) || 0) + 1);
         const bucket = parts.get(col.date);
         if (bucket && st in bucket) {
@@ -1340,7 +1470,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             >
                               <p className="text-[11px] font-black text-slate-800">出勤人数のカウント</p>
                               <p className="mt-1.5 text-[10px] font-bold leading-relaxed text-slate-600">
-                                含める: 〇 / AM / PM
+                                含める: 〇 / AM / PM / 指 / 指AM / 指PM
                               </p>
                               <p className="mt-1 text-[10px] font-medium leading-relaxed text-slate-500">
                                 含めない: × / △ / 未入力。宿泊チェックは見ません。
@@ -1355,7 +1485,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           const n = dayAttendanceCounts.totals.get(col.date) || 0;
                           const part = dayAttendanceCounts.parts.get(col.date);
                           const tip = part
-                            ? WORK_ATTENDANCE_BREAKDOWN_KEYS.map((k) => `${k}:${part[k]}`).join(' ')
+                            ? WORK_ATTENDANCE_BREAKDOWN_KEYS.filter((k) => part[k] > 0)
+                                .map((k) => `${k}:${part[k]}`)
+                                .join(' ')
                             : '';
                           const tone = getDayTone(col.date, holidays);
                           return (
@@ -1492,6 +1624,11 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             const tone = getDayTone(col.date, holidays);
                             const showOvernightBg = showLodgingGlyphs && overnight;
                             const colorKey = glyph || status;
+                            const cellTitle = [
+                              `${user.name} ${formatNominationDateLabel(col.date)}`,
+                              status === '-' ? '未入力' : status,
+                              'クリックで指名変更',
+                            ].join(' · ');
                             return (
                               <td
                                 key={col.date}
@@ -1503,8 +1640,21 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   col.isMonthStart && showFullSeason && !focusedDate ? 'border-l-2 border-l-slate-200' : ''
                                 }`}
                               >
-                                <div
-                                  className={`mx-auto flex min-w-[1.5rem] items-center justify-center rounded-md border px-0.5 font-black leading-none text-center ${
+                                <button
+                                  type="button"
+                                  title={cellTitle}
+                                  disabled={nominationSaving}
+                                  onClick={() =>
+                                    setNominationPicker({
+                                      user,
+                                      date: col.date,
+                                      status,
+                                      savedLodgingOvernight: overnight,
+                                      lodgingOvernight: overnight,
+                                      mode: 'main',
+                                    })
+                                  }
+                                  className={`mx-auto flex min-w-[1.5rem] items-center justify-center rounded-md border px-0.5 font-black leading-none text-center transition hover:ring-2 hover:ring-indigo-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:opacity-60 ${
                                     glyph.includes(' ')
                                       ? 'min-h-5 lg:min-h-6 h-auto py-0.5 text-[8px] tracking-tight'
                                       : colorKey.length > 2
@@ -1512,8 +1662,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         : 'h-5 lg:h-6 text-[10px]'
                                   } ${statusColorClass(colorKey)}`}
                                 >
-                                  {glyph}
-                                </div>
+                                  {glyph || '·'}
+                                </button>
                               </td>
                             );
                           })}
@@ -1961,6 +2111,156 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
             });
           }}
         />
+      )}
+
+      {nominationPicker && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 flex items-end sm:items-center justify-center p-4"
+          onClick={() => {
+            if (!nominationSaving) setNominationPicker(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="指名の変更"
+            className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-4 sm:p-5 space-y-3 border border-slate-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h4 className="text-base font-black text-slate-800">指名の変更</h4>
+              <p className="mt-1 text-sm font-bold text-slate-600">
+                {nominationPicker.user.name} ·{' '}
+                {formatNominationDateLabel(nominationPicker.date)}
+                <span className="text-slate-400 font-medium">
+                  {' '}
+                  （現在: {nominationPicker.status === '-' ? '未入力' : nominationPicker.status}）
+                </span>
+              </p>
+            </div>
+
+            {lodgingGroupIds.has(nominationPicker.user.groupId) && (
+              <label
+                className={`flex items-center gap-3 rounded-xl border-2 px-3 py-2.5 select-none ${
+                  nominationSaving ? 'opacity-60' : 'cursor-pointer'
+                } ${
+                  nominationPicker.lodgingOvernight
+                    ? 'border-yellow-300 bg-yellow-50 text-yellow-900'
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  className="w-4 h-4 rounded border-slate-300 text-yellow-600 focus:ring-yellow-200"
+                  checked={nominationPicker.lodgingOvernight}
+                  disabled={nominationSaving}
+                  onChange={(e) =>
+                    setNominationPicker((p) =>
+                      p ? { ...p, lodgingOvernight: e.target.checked } : p
+                    )
+                  }
+                />
+                <span className="text-sm font-black leading-tight">
+                  宿泊する
+                  <span className="block text-[10px] font-bold text-slate-500">
+                    入寮日も含めてチェック
+                  </span>
+                </span>
+              </label>
+            )}
+
+            {nominationPicker.mode === 'main' ? (
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold text-slate-500">指名にする</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {NOMINATION_STATUSES.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      disabled={nominationSaving}
+                      onClick={() => void applyNominationStatus(nominationPicker, opt)}
+                      className={`h-11 rounded-xl border-2 font-black text-sm disabled:opacity-50 ${STATUS_COLORS[opt]} ${
+                        nominationPicker.status === opt ? 'ring-2 ring-indigo-400' : ''
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+                {isNominationStatus(nominationPicker.status) &&
+                  lodgingGroupIds.has(nominationPicker.user.groupId) &&
+                  nominationPicker.lodgingOvernight !==
+                    nominationPicker.savedLodgingOvernight && (
+                    <button
+                      type="button"
+                      disabled={nominationSaving}
+                      onClick={() =>
+                        void applyNominationStatus(
+                          nominationPicker,
+                          nominationPicker.status
+                        )
+                      }
+                      className="w-full h-10 rounded-xl border border-yellow-300 bg-yellow-50 text-yellow-900 text-sm font-bold hover:bg-yellow-100 disabled:opacity-50"
+                    >
+                      宿泊のみ保存
+                    </button>
+                  )}
+                {isNominationStatus(nominationPicker.status) && (
+                  <button
+                    type="button"
+                    disabled={nominationSaving}
+                    onClick={() =>
+                      setNominationPicker((p) => (p ? { ...p, mode: 'revert' } : p))
+                    }
+                    className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-sm font-bold hover:bg-slate-100 disabled:opacity-50"
+                  >
+                    指名を戻す…
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold text-slate-500">戻す先を選ぶ</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {NOMINATION_REVERT_STATUSES.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      disabled={nominationSaving}
+                      onClick={() => void applyNominationStatus(nominationPicker, opt)}
+                      className={`h-11 rounded-xl border-2 font-black text-sm disabled:opacity-50 ${
+                        opt === '-'
+                          ? 'bg-white text-slate-400 border-slate-200 text-[11px]'
+                          : STATUS_COLORS[opt]
+                      }`}
+                    >
+                      {opt === '-' ? '未入力' : opt}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={nominationSaving}
+                  onClick={() =>
+                    setNominationPicker((p) => (p ? { ...p, mode: 'main' } : p))
+                  }
+                  className="w-full h-9 rounded-xl text-slate-500 text-xs font-bold hover:bg-slate-50 disabled:opacity-50"
+                >
+                  ← 指名選択に戻る
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={nominationSaving}
+              onClick={() => setNominationPicker(null)}
+              className="w-full py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold text-sm disabled:opacity-50"
+            >
+              {nominationSaving ? '保存中…' : 'キャンセル'}
+            </button>
+          </div>
+        </div>
       )}
 
       {editUserId && (

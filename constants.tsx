@@ -8,6 +8,9 @@ export const STATUS_COLORS: Record<AttendanceStatus, string> = {
   '△': 'bg-orange-100 text-orange-800 border-orange-200',
   'AM': 'bg-sky-100 text-sky-700 border-sky-200',
   'PM': 'bg-violet-100 text-violet-700 border-violet-200',
+  '指': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+  '指AM': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+  '指PM': 'bg-emerald-100 text-emerald-700 border-emerald-200',
   '〇in': 'bg-emerald-100 text-emerald-700 border-emerald-200',
   '×in': 'bg-slate-200 text-slate-700 border-slate-300',
   '〇out': 'bg-emerald-100 text-emerald-700 border-emerald-200',
@@ -21,6 +24,9 @@ export const STATUS_LABELS: Record<AttendanceStatus, string> = {
   '△': '未定',
   'AM': 'AMのみ',
   'PM': 'PMのみ',
+  '指': '指名（終日）',
+  '指AM': '指名（AM）',
+  '指PM': '指名（PM）',
   '〇in': '入寮・勤務あり',
   '×in': '入寮・休み',
   '〇out': '出勤して退寮',
@@ -28,18 +34,39 @@ export const STATUS_LABELS: Record<AttendanceStatus, string> = {
   '-': '未設定',
 };
 
-/** 入力・保存用（全グループ共通）。寮宿泊は lodgingOvernight で別管理 */
+/** メンバー入力用（指名は管理者のみ） */
 const WORK_INPUT_STATUSES: AttendanceStatus[] = ['〇', '×', '△', 'AM', 'PM', '-'];
+
+/** 凡例用（指名を含む） */
+const LEGEND_STATUSES: AttendanceStatus[] = [
+  '〇',
+  '×',
+  '△',
+  'AM',
+  'PM',
+  '指',
+  '指AM',
+  '指PM',
+];
 
 export function getStatusOptions(_groupOrFlag?: Group | boolean | undefined): AttendanceStatus[] {
   return WORK_INPUT_STATUSES;
+}
+
+export function getLegendStatuses(): AttendanceStatus[] {
+  return LEGEND_STATUSES;
 }
 
 export function isStatusAllowed(
   _groupOrFlag: Group | boolean | undefined,
   status: AttendanceStatus
 ): boolean {
-  return WORK_INPUT_STATUSES.includes(status);
+  return (
+    WORK_INPUT_STATUSES.includes(status) ||
+    status === '指' ||
+    status === '指AM' ||
+    status === '指PM'
+  );
 }
 
 /** 一覧セル用。スマホは行高を抑える。3文字記号は少し小さく。AM out 等の折り返しは行間を詰める */
@@ -64,7 +91,7 @@ const LEGACY_STATUS_COLORS: Record<string, string> = {
 function colorKeyForStatus(status: string): string {
   if (STATUS_COLORS[status as AttendanceStatus]) return status;
   if (LEGACY_STATUS_COLORS[status]) return status;
-  const m = /^(〇|×|△|AM|PM)\s?(in|out)$/.exec(status);
+  const m = /^(〇|×|△|AM|PM|指AM|指PM|指)\s?(in|out)$/.exec(status);
   if (m) return m[1];
   return status;
 }
