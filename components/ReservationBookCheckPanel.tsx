@@ -81,7 +81,7 @@ const ReservationBookCheckPanel: React.FC<Props> = ({ config }) => {
         );
       } else {
         setNotice(
-          '「講師名」（または旧「指名」）列を自動検出できませんでした。下で列を選んでください。'
+          '「講師名」列を自動検出できませんでした。大見出しの「指名」ではなく、列見出し行の「講師名」を選んでください。'
         );
       }
     } catch (e) {
@@ -197,7 +197,7 @@ const ReservationBookCheckPanel: React.FC<Props> = ({ config }) => {
               </p>
             ) : (
               <p className="text-[11px] font-medium text-emerald-700">
-                「講師名」列を自動検出しました。違う場合は下で変更できます。
+                列見出しの「講師名」を自動検出しました（大見出しの「指名」は使いません）。違う場合は下で変更できます。
               </p>
             )}
 

@@ -56,14 +56,42 @@ function sheetToMatrix(ws: XLSX.WorkSheet): unknown[][] {
   }) as unknown[][];
 }
 
-/** 講師名列（現行）／旧「指名」列を検出。完全一致を優先 */
+/**
+ * 1行内の講師名列インデックス。
+ * 大見出しの「指名」より列見出し「講師名」を優先。旧帳の列「指名」はフォールバック。
+ */
 export function findInstructorColumnIndex(headers: string[]): number {
-  const exactPreferred = ['講師名', '指名'];
-  for (const name of exactPreferred) {
-    const i = headers.findIndex((h) => h === name);
-    if (i >= 0) return i;
+  const instructorExact = headers.findIndex((h) => h === '講師名');
+  if (instructorExact >= 0) return instructorExact;
+
+  // 列見出しらしい行でのみ「指名」を列として採用（大見出し単独の「指名」を除外）
+  if (looksLikeColumnHeaderRow(headers)) {
+    const nomExact = headers.findIndex((h) => h === '指名');
+    if (nomExact >= 0) return nomExact;
   }
-  return headers.findIndex((h) => h.includes('講師名') || h.includes('指名'));
+
+  const instructorSoft = headers.findIndex((h) => h.includes('講師名'));
+  if (instructorSoft >= 0) return instructorSoft;
+
+  if (looksLikeColumnHeaderRow(headers)) {
+    return headers.findIndex((h) => h.includes('指名') && h !== '指名');
+  }
+  return -1;
+}
+
+/** No / 時間 / 講師名 などが並ぶ「列見出し行」か（大見出し・データ行を除外） */
+export function looksLikeColumnHeaderRow(headers: string[]): boolean {
+  const nonempty = headers.map((h) => h.trim()).filter(Boolean);
+  if (nonempty.length < 3) return false;
+  const hasNo = nonempty.some((h) => /^no$/i.test(h) || h === 'Ｎｏ' || h === '番号');
+  const hasInstructor = nonempty.some(
+    (h) => h === '講師名' || h === '指名' || h.includes('講師名')
+  );
+  const hasField = nonempty.some(
+    (h) => h === '時間' || h === 'レッスン' || h === '名前' || h === '人数' || h === 'レベル'
+  );
+  // 大見出しの単独「指名」や、氏名に No を含むデータ行を誤検出しない
+  return (hasNo && (hasInstructor || hasField)) || (hasInstructor && hasField);
 }
 
 function findHeaderMapping(matrix: unknown[][]): {
@@ -71,21 +99,53 @@ function findHeaderMapping(matrix: unknown[][]): {
   candidates: { row: number; headers: string[] }[];
 } {
   const candidates: { row: number; headers: string[] }[] = [];
-  let mapping: ColumnMapping | null = null;
-
   const scanRows = Math.min(matrix.length, 15);
+  const rows: { row1: number; headers: string[] }[] = [];
+
   for (let r = 0; r < scanRows; r++) {
     const row = matrix[r] || [];
     const headers = row.map((c) => cellToString(c));
     if (headers.some((h) => h)) {
       candidates.push({ row: r + 1, headers });
-    }
-    const nomIdx = findInstructorColumnIndex(headers);
-    if (nomIdx >= 0 && !mapping) {
-      mapping = { nominationCol: nomIdx, headerRow: r + 1 };
+      rows.push({ row1: r + 1, headers });
     }
   }
-  return { mapping, candidates };
+
+  // 1) 全行から「講師名」完全一致を最優先（2行目の中見出しを拾う）
+  for (const { row1, headers } of rows) {
+    const i = headers.findIndex((h) => h === '講師名');
+    if (i >= 0) {
+      return { mapping: { nominationCol: i, headerRow: row1 }, candidates };
+    }
+  }
+
+  // 2) 列見出しらしい行の「指名」（旧フォーマット）
+  for (const { row1, headers } of rows) {
+    if (!looksLikeColumnHeaderRow(headers)) continue;
+    const i = headers.findIndex((h) => h === '指名');
+    if (i >= 0) {
+      return { mapping: { nominationCol: i, headerRow: row1 }, candidates };
+    }
+  }
+
+  // 3) 「講師名」を含むセル
+  for (const { row1, headers } of rows) {
+    const i = headers.findIndex((h) => h.includes('講師名'));
+    if (i >= 0) {
+      return { mapping: { nominationCol: i, headerRow: row1 }, candidates };
+    }
+  }
+
+  // 4) 列見出し行で「指名」を含む（大見出し単独は対象外）
+  for (const { row1, headers } of rows) {
+    if (!looksLikeColumnHeaderRow(headers)) continue;
+    const i = findInstructorColumnIndex(headers);
+    if (i >= 0) {
+      return { mapping: { nominationCol: i, headerRow: row1 }, candidates };
+    }
+  }
+
+  return { mapping: null, candidates };
 }
 
 export function readWorkbookFromArrayBuffer(buf: ArrayBuffer): XLSX.WorkBook {
