@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense, lazy } from 'react';
 import Layout from '../components/Layout';
 import GroupSelector from '../components/GroupSelector';
 import AccessLinksPanel from '../components/AccessLinksPanel';
@@ -8,6 +8,8 @@ import UserNoteButton, { hasUserNote } from '../components/UserNoteButton';
 import UserNoteModal from '../components/UserNoteModal';
 import UsersCsvImportModal from '../components/UsersCsvImportModal';
 import { db } from '../services/database';
+
+const ReservationBookCheckPanel = lazy(() => import('../components/ReservationBookCheckPanel'));
 import {
   User,
   History,
@@ -51,6 +53,11 @@ import {
   isNominationStatus,
   isWorkAttendanceStatus,
 } from '../services/nominationStatus';
+import {
+  clearOverviewCrosshair,
+  createOverviewCrosshairState,
+  syncOverviewCrosshairFromEvent,
+} from '../services/overviewCrosshair';
 
 type OverviewDayCol = {
   date: string;
@@ -219,7 +226,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 }) => {
   const hasBootData = !!initialData && initialData.year != null && initialData.month != null;
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'USERS' | 'GROUPS' | 'CONFIG' | 'LINKS'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<
+    'OVERVIEW' | 'USERS' | 'GROUPS' | 'CONFIG' | 'LINKS' | 'RESERVATION'
+  >('OVERVIEW');
   const [users, setUsers] = useState<User[]>(() => (hasBootData ? initialData!.users : []));
   const [histories, setHistories] = useState<History[]>(() =>
     hasBootData ? initialData!.histories : []
@@ -271,6 +280,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [overviewTopPercent, setOverviewTopPercent] = useState(readStoredSplitPercent);
   const [loadError, setLoadError] = useState<string | null>(null);
   const overviewSplitRef = useRef<HTMLDivElement>(null);
+  const overviewTableRef = useRef<HTMLTableElement>(null);
+  const overviewCrosshairRef = useRef(createOverviewCrosshairState());
   const overviewDraggingRef = useRef(false);
   const overviewTopPercentRef = useRef(overviewTopPercent);
   overviewTopPercentRef.current = overviewTopPercent;
@@ -1008,6 +1019,23 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     [showFullSeason, focusedDate, visibleDayCols]
   );
 
+  // 列構成・行が変わると旧 DOM 参照が残るのでクロスヘアをリセット
+  useEffect(() => {
+    clearOverviewCrosshair(overviewCrosshairRef.current);
+  }, [visibleDayCols, filteredUsers, activeTab, showLodgingCountRow, isAllMode]);
+
+  const handleOverviewPointerOver = (e: React.PointerEvent<HTMLTableElement>) => {
+    const table = overviewTableRef.current;
+    if (!table) return;
+    syncOverviewCrosshairFromEvent(overviewCrosshairRef.current, table, e.target);
+  };
+
+  const handleOverviewPointerLeave = (e: React.PointerEvent<HTMLTableElement>) => {
+    const related = e.relatedTarget;
+    if (related instanceof Node && e.currentTarget.contains(related)) return;
+    clearOverviewCrosshair(overviewCrosshairRef.current);
+  };
+
   const toggleFocusDate = (date: string) => {
     setFocusedDate((prev) => (prev === date ? null : date));
   };
@@ -1213,6 +1241,13 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <i className="fas fa-link text-[10px] lg:text-sm"></i>
             <span>入場URL</span>
           </button>
+          <button
+            onClick={() => setActiveTab('RESERVATION')}
+            className={`shrink-0 lg:shrink flex-none px-2 lg:px-4 py-1.5 lg:py-2.5 rounded-lg lg:rounded-xl font-bold flex items-center justify-center lg:justify-start gap-1.5 lg:gap-3 transition text-[11px] lg:text-sm whitespace-nowrap ${activeTab === 'RESERVATION' ? 'bg-indigo-600 text-white shadow-md lg:shadow-lg shadow-indigo-100' : 'bg-white text-slate-500 hover:bg-slate-100 border border-slate-200 lg:border-none'}`}
+          >
+            <i className="fas fa-book text-[10px] lg:text-sm"></i>
+            <span>予約帳チェック</span>
+          </button>
           <div className="shrink-0 lg:shrink flex-none lg:flex-none lg:mt-auto flex flex-col gap-1 lg:gap-1.5 lg:min-w-[8.5rem]">
             <button
               type="button"
@@ -1366,7 +1401,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 <div className="flex-grow overflow-auto relative min-h-0">
                   <table
-                    className={`text-xs text-left border-separate border-spacing-0 ${
+                    ref={overviewTableRef}
+                    onPointerOver={handleOverviewPointerOver}
+                    onPointerLeave={handleOverviewPointerLeave}
+                    className={`kss-overview-grid text-xs text-left border-separate border-spacing-0 ${
                       focusedDate ? 'w-max max-w-none' : 'w-full'
                     }`}
                   >
@@ -1423,6 +1461,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <th
                               key={col.date}
                               scope="col"
+                              data-col={col.date}
                               className={`px-0.5 py-1 text-center min-w-[35px] border-r border-b border-slate-200 last:border-r-0 ${dayToneHeaderClass(tone)} ${
                                 isFocused || isTodayCol ? 'ring-2 ring-inset ring-indigo-400' : ''
                               } ${col.isMonthStart && showFullSeason && !focusedDate ? 'border-l-2 border-l-slate-300' : ''}`}
@@ -1493,6 +1532,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           return (
                             <th
                               key={`count-${col.date}`}
+                              data-col={col.date}
                               title={tip}
                               className={`px-0.5 py-1.5 text-center border-r border-b border-slate-200 last:border-r-0 ${dayToneHeaderClass(tone)} ${
                                 col.isMonthStart && showFullSeason && !focusedDate ? 'border-l-2 border-l-slate-300' : ''
@@ -1550,6 +1590,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             return (
                               <th
                                 key={`lodge-${col.date}`}
+                                data-col={col.date}
                                 title={n > 0 ? `宿泊 ${n}人` : '宿泊 0人'}
                                 className={`px-0.5 py-1.5 text-center border-r border-b border-slate-200 last:border-r-0 ${dayToneHeaderClass(tone)} ${
                                   col.isMonthStart && showFullSeason && !focusedDate
@@ -1572,8 +1613,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {filteredUsers.map(user => (
-                        <tr key={user.id} className="hover:bg-slate-50 transition group">
-                          <td className="px-2 max-lg:py-1 lg:px-3 lg:py-3 font-bold text-slate-700 sticky left-0 bg-white z-10 border-r border-slate-200 shadow-[1px_0_0_rgba(0,0,0,0.1)]">
+                        <tr key={user.id}>
+                          <td className="kss-sticky-name px-2 max-lg:py-1 lg:px-3 lg:py-3 font-bold text-slate-700 sticky left-0 bg-white z-10 border-r border-slate-200 shadow-[1px_0_0_rgba(0,0,0,0.1)]">
                             <div className="flex items-center gap-1.5 min-w-0">
                               <div className="min-w-0">
                                 {showEmployeeId && user.employeeId ? (
@@ -1590,7 +1631,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </div>
                           </td>
                           {isAllMode && (
-                            <td className="px-2 max-lg:py-1 lg:py-3 border-r border-slate-100 align-middle">
+                            <td className="kss-sticky-group px-2 max-lg:py-1 lg:py-3 border-r border-slate-100 align-middle">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1632,6 +1673,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             return (
                               <td
                                 key={col.date}
+                                data-col={col.date}
                                 className={`px-0 max-lg:py-0.5 lg:py-2 text-center border-r border-slate-100 last:border-r-0 ${
                                   showOvernightBg
                                     ? LODGING_OVERNIGHT_CELL_CLASS
@@ -2086,6 +2128,19 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               <AccessLinksPanel currentLinkId={currentLinkId} groups={groups} />
             </div>
+          )}
+
+          {activeTab === 'RESERVATION' && (
+            <Suspense
+              fallback={
+                <div className="flex h-40 items-center justify-center text-sm font-bold text-slate-400">
+                  <i className="fas fa-sync fa-spin mr-2"></i>
+                  読み込み中…
+                </div>
+              }
+            >
+              <ReservationBookCheckPanel config={config} />
+            </Suspense>
           )}
         </div>
       </div>

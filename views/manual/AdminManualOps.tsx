@@ -291,6 +291,7 @@ export const AdminManualEdit: React.FC = () => (
         '「一般画面へ」と「管理者画面へ」の往復ができる',
         '自分の名前以外でも編集できることを理解する（管理者として入っているため）',
         '備考の保存と、予定の「登録する」が別操作だと分かる',
+        '昨日以前の訂正は管理者だけができることを知っておく',
         'シーズン外では編集できないことを知っておく',
       ]}
     />
@@ -308,7 +309,7 @@ export const AdminManualEdit: React.FC = () => (
             },
             {
               title: '対象の人の「編集」を開き、〇×などを選ぶ',
-              body: '管理者として入っているので、グループ内（「全員」なら全グループ）のどの人の行も開けます。未設定に戻すときは「未入力」ボタンです。運用ルールに沿って扱ってください。',
+              body: '管理者として入っているので、グループ内（「全員」なら全グループ）のどの人の行も開けます。一般の人は当日以降しか変えられませんが、管理者は昨日以前の訂正もできます。未設定に戻すときは「未入力」ボタンです。運用ルールに沿って扱ってください。',
             },
             {
               title: '青い「登録する」を押す',
@@ -348,6 +349,10 @@ export const AdminManualEdit: React.FC = () => (
           よくあるつまずき
         </h2>
         <ul className="mt-3 space-y-3 text-sm font-medium leading-relaxed text-slate-700">
+          <li>
+            <strong className="text-slate-900">昨日以前の予定</strong>
+            … 一般の入場では当日より前は変更できません。管理者URLから「一般画面へ」で開いた編集では、過去日の〇×・宿泊も訂正できます（指名の付け外しは確認・消込から）。
+          </li>
           <li>
             <strong className="text-slate-900">シーズン外の日付</strong>
             … 期間の外は編集できません。先に
@@ -548,6 +553,96 @@ export const AdminManualCsv: React.FC = () => (
         '「CSV出力」を押した',
         'ID・氏名・日付列になっていることを確認した',
         '必要ならExcelでUTF-8として開いた',
+      ]}
+    />
+  </AdminManualShell>
+);
+
+export const AdminManualReservation: React.FC = () => (
+  <AdminManualShell slug="reservation" pageTitle="予約帳チェック">
+    <PageHero
+      badge="毎日の作業"
+      title={
+        <>
+          予約帳の指名と
+          <br />
+          <span className="bg-gradient-to-r from-teal-700 to-sky-700 bg-clip-text text-transparent">
+            アプリの「指」を突合する
+          </span>
+        </>
+      }
+      lead={
+        <>
+          左メニューの「予約帳チェック」で、プライ予約帳（.xlsm）をこの端末で読み取ります。
+          ファイルはサーバーに保存しません。結果は新しいタブに表示し、アプリへの自動書き込みはしません。
+        </>
+      }
+    />
+
+    <DocGoals
+      items={[
+        '予約帳にあるのにアプリが指になっていない抜けを見つける',
+        'アプリだけ指になっている余分も確認できる',
+        '列構成が変わっても見出し「指名」「時間」で対応できる',
+      ]}
+    />
+
+    <div className="space-y-8 sm:space-y-10">
+      <StepCard emphasize>
+        <h2 className="font-display text-xl font-extrabold text-slate-900 sm:text-2xl">手順</h2>
+        <ProcedureSteps
+          steps={[
+            {
+              title: '「予約帳チェック」を開く',
+              body: '管理者パネル左メニューから選びます。',
+            },
+            {
+              title: 'プライ予約帳の .xlsm を選ぶ',
+              body: '可能なら「指名」「時間」列を自動検出します。検出できないときは見出し行と列を選んでください。',
+            },
+            {
+              title: '「チェックして結果を開く」を押す',
+              body: '日本時間の当日以降だけを対象に突合し、結果を新しいブラウザタブで開きます。ポップアップがブロックされたら許可してください。',
+            },
+            {
+              title: '未反映があれば確認・消込で指を付ける',
+              body: 'この機能は書き込みしません。修正は確認・消込のマスから行います。',
+            },
+          ]}
+        />
+      </StepCard>
+
+      <StepCard>
+        <h2 className="font-display text-xl font-extrabold text-slate-900 sm:text-2xl">
+          突合のルール（要約）
+        </h2>
+        <ul className="mt-3 space-y-2 text-sm font-medium leading-relaxed text-slate-700">
+          <li>・指名が入っている行だけ対象。OP は対象外</li>
+          <li>・時間の 1日→指、AM→指AM、PM→指PM。同日同講師の AM+PM は指</li>
+          <li>・時間空欄・想定外でも指名があれば「指系のいずれか」で確認</li>
+          <li>・氏名はスペース（全角・半角）を除いて一致判定</li>
+          <li>・予約帳に日付シートが無い日は対象外</li>
+        </ul>
+        <WarnBox>
+          予約帳の指名講師名は、利用者名簿の氏名と揃えてください。一致しないと「氏名不一致」になります。
+        </WarnBox>
+      </StepCard>
+    </div>
+
+    <RelatedLinks
+      items={[
+        { href: adminManualHref('nomination'), label: 'プライベートレッスンの指名' },
+        { href: adminManualHref('daily'), label: '毎日の確認と消込' },
+        { href: adminManualHref('faq'), label: '困ったとき' },
+      ]}
+    />
+
+    <CheckList
+      items={[
+        '予約帳 .xlsm を選んだ',
+        '列対応を確認した',
+        '結果タブが開いた',
+        '未反映があれば確認・消込で直した',
       ]}
     />
   </AdminManualShell>

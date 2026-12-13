@@ -91,6 +91,7 @@ export type AdminManualSlug =
   | 'nomination'
   | 'edit'
   | 'csv'
+  | 'reservation'
   | 'setup'
   | 'season'
   | 'groups'
@@ -158,6 +159,15 @@ export const ADMIN_MANUAL_PAGES: ManualNavPage[] = [
     title: '出勤CSVを出す',
     short: 'CSV出力',
     desc: '全グループ・期間分の出勤確認表。列の意味と出せないときの確認',
+    inToc: true,
+    section: '毎日の作業',
+  },
+  {
+    slug: 'reservation',
+    path: `${ADMIN_MANUAL_PATH}/reservation`,
+    title: '予約帳チェック',
+    short: '予約帳チェック',
+    desc: 'プライ予約帳.xlsmとアプリの指を突合し、未反映・余分を確認する',
     inToc: true,
     section: '毎日の作業',
   },

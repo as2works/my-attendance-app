@@ -16,7 +16,7 @@ const STATUS_CELL: Record<string, string> = {
 /** 管理者パネル共通枠（ヘッダー＋グループ行＋左メニュー） */
 export const AdminAppShellMock: React.FC<{
   children: React.ReactNode;
-  activeNav?: 'overview' | 'users' | 'groups' | 'config' | 'links' | 'csv';
+  activeNav?: 'overview' | 'users' | 'groups' | 'config' | 'links' | 'reservation' | 'csv';
   highlightCsv?: boolean;
   highlightBadge?: boolean;
   highlightHeader?: 'manual' | 'general' | null;
@@ -37,6 +37,7 @@ export const AdminAppShellMock: React.FC<{
     { id: 'groups' as const, i: 'fa-layer-group', t: 'グループ' },
     { id: 'config' as const, i: 'fa-cog', t: '期間・休日' },
     { id: 'links' as const, i: 'fa-link', t: '入場URL' },
+    { id: 'reservation' as const, i: 'fa-book', t: '予約帳チェック' },
   ];
 
   return (

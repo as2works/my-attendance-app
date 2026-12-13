@@ -4,7 +4,13 @@ import Layout from '../components/Layout';
 import { hasUserNote } from '../components/UserNoteButton';
 import UserNoteModal from '../components/UserNoteModal';
 import { User, SystemConfig, AttendanceStatus, Group, groupLabel, Schedule } from '../types';
-import { getDayTone, dayToneTextClass, listDatesInSeason } from '../services/calendarTone';
+import {
+  getDayTone,
+  dayToneTextClass,
+  listDatesInSeason,
+  getTodayKeyJst,
+  isMemberEditableScheduleDate,
+} from '../services/calendarTone';
 import { db } from '../services/database';
 import { getStatusOptions, STATUS_COLORS } from '../constants';
 import { buildHistoryMessage, isNewScheduleInput } from '../services/historyMessage';
@@ -23,6 +29,8 @@ interface EditScheduleProps {
   onSaved?: (updates: Schedule[]) => void;
   /** 備考保存成功時。一覧の備考アイコン即時反映用 */
   onNoteSaved?: (userId: string, note: string) => void;
+  /** 管理者セッション（一般画面へ経由）。過去日の編集可 */
+  isAdmin?: boolean;
 }
 
 type DayDraft = { status: AttendanceStatus; lodgingOvernight: boolean };
@@ -52,6 +60,7 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
   onLogout,
   onSaved,
   onNoteSaved,
+  isAdmin = false,
 }) => {
   const currentGroup = groups.find((g) => g.id === user.groupId);
   const currentGroupName = groupLabel(groups, user.groupId);
@@ -81,8 +90,8 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [note, setNote] = useState(user.note || '');
   const [noteOpen, setNoteOpen] = useState(false);
-  /** 未入力（-）・△、および未登録の変更日だけ表示。デフォルトON */
-  const [showNeedsInputOnly, setShowNeedsInputOnly] = useState(true);
+  /** 未入力（-）・△、および未登録の変更日だけ表示。デフォルトOFF */
+  const [showNeedsInputOnly, setShowNeedsInputOnly] = useState(false);
   const statusOptions = useMemo(() => getStatusOptions(), []);
   const dirtyDatesRef = useRef<Set<string>>(new Set());
   const seedRef = useRef(initialSeedMap);
@@ -142,9 +151,19 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
   const dayOf = (map: Record<string, DayDraft>, date: string): DayDraft =>
     map[date] || emptyDay();
 
+  /** 保存・表示のたびに JST 当日を取り直す（深夜またぎ対策） */
+  const todayKeyJst = getTodayKeyJst();
+  const canWriteDate = (date: string) =>
+    isAdmin || isMemberEditableScheduleDate(date, todayKeyJst);
+
+  /** 一般は JST 当日以降のみ。管理者はシーズン全日（過去の訂正用） */
+  const editableDates = isAdmin
+    ? datesInRange
+    : datesInRange.filter((date) => isMemberEditableScheduleDate(date, todayKeyJst));
+
   const visibleDates = useMemo(() => {
-    if (!showNeedsInputOnly) return datesInRange;
-    return datesInRange.filter((date) => {
+    if (!showNeedsInputOnly) return editableDates;
+    return editableDates.filter((date) => {
       const current = dayOf(localSchedules, date);
       const initial = dayOf(initialSchedules, date);
       const needsInput = current.status === '-' || current.status === '△';
@@ -153,9 +172,10 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
         current.lodgingOvernight !== initial.lodgingOvernight;
       return needsInput || isDirty;
     });
-  }, [datesInRange, showNeedsInputOnly, localSchedules, initialSchedules]);
+  }, [editableDates, showNeedsInputOnly, localSchedules, initialSchedules]);
 
   const patchDay = (date: string, patch: Partial<DayDraft>) => {
+    if (!canWriteDate(date)) return;
     // 指名日はメンバー変更不可（管理者の確認・消込から変更）
     if (isNominationStatus(dayOf(initialSchedules, date).status)) return;
     dirtyDatesRef.current.add(date);
@@ -183,7 +203,8 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
         oldLodging: boolean;
         newLodging: boolean;
       }[] = [];
-      datesInRange.forEach((date) => {
+      editableDates.forEach((date) => {
+        if (!canWriteDate(date)) return;
         const oldVal = dayOf(initialSchedules, date);
         if (isNominationStatus(oldVal.status)) return;
         const newVal = dayOf(localSchedules, date);
@@ -237,15 +258,16 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
   };
 
   const hasChanges = useMemo(() => {
-    const keys = new Set([...Object.keys(localSchedules), ...Object.keys(initialSchedules)]);
-    for (const date of keys) {
+    for (const date of editableDates) {
+      if (!canWriteDate(date)) continue;
+      if (isNominationStatus(dayOf(initialSchedules, date).status)) continue;
       const a = dayOf(localSchedules, date);
       const b = dayOf(initialSchedules, date);
       if (a.status !== b.status) return true;
       if (hasLodging && a.lodgingOvernight !== b.lodgingOvernight) return true;
     }
     return false;
-  }, [localSchedules, initialSchedules, hasLodging]);
+  }, [editableDates, localSchedules, initialSchedules, hasLodging, isAdmin]);
 
   const handleBack = () => {
     if (hasChanges) {
@@ -477,14 +499,25 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
               設定された期間がありません。管理者に確認してください。
             </div>
           )}
-          {!isLoading && datesInRange.length > 0 && visibleDates.length === 0 && (
+          {!isLoading && datesInRange.length > 0 && editableDates.length === 0 && (
             <div className="p-12 text-center text-slate-400 font-bold space-y-2">
-              <p>入力が必要な日はありません</p>
+              <p>編集できる日はありません</p>
               <p className="text-xs font-medium text-slate-400">
-                全部表示する場合は上のチェックを外してください
+                昨日以前の予定は変更できません。修正が必要な場合は役職者に連絡してください。
               </p>
             </div>
           )}
+          {!isLoading &&
+            editableDates.length > 0 &&
+            visibleDates.length === 0 &&
+            showNeedsInputOnly && (
+              <div className="p-12 text-center text-slate-400 font-bold space-y-2">
+                <p>未入力・△の日はありません</p>
+                <p className="text-xs font-medium text-slate-400">
+                  チェックを外すと、編集できる日（当日以降）の予定も表示されます。
+                </p>
+              </div>
+            )}
         </div>
 
         <div className="bg-slate-50 p-6 rounded-2xl border border-dashed border-slate-200 mb-8">
@@ -494,6 +527,14 @@ const EditSchedule: React.FC<EditScheduleProps> = ({
           </h3>
           <ul className="text-sm text-slate-500 space-y-2 list-disc list-inside">
             <li>日程ごとに記号ボタンをタップして予定を選択してください。</li>
+            {!isAdmin && (
+              <li>
+                編集できるのは当日以降の予定です（日本時間）。昨日以前の変更は役職者に依頼してください。
+              </li>
+            )}
+            {isAdmin && (
+              <li>管理者として開いているため、昨日以前の予定も訂正できます。</li>
+            )}
             <li>「表示切替」で未入力・△に絞れます（変更中の日は登録まで残ります）。</li>
             <li>「未入力」を選ぶと、予定がまだ決まっていない状態になります。</li>
             {hasLodging && (

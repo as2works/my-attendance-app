@@ -5,6 +5,29 @@ export function toDateKey(year: number, monthIndex: number, day: number): string
   return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+/** 日本時間（Asia/Tokyo）の暦日を YYYY-MM-DD で返す */
+export function getTodayKeyJst(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tokyo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const y = parts.find((p) => p.type === 'year')?.value;
+  const m = parts.find((p) => p.type === 'month')?.value;
+  const d = parts.find((p) => p.type === 'day')?.value;
+  if (!y || !m || !d) {
+    // フォールバック（通常は到達しない）
+    return toDateKey(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+  return `${y}-${m}-${d}`;
+}
+
+/** 一般メンバーが予定を変更できる日か（当日含む・JST）。管理者は常に true 扱い側で判定する */
+export function isMemberEditableScheduleDate(dateStr: string, todayKey = getTodayKeyJst()): boolean {
+  return dateStr >= todayKey;
+}
+
 export function getDayTone(dateStr: string, holidays: string[] = []): DayTone {
   const d = new Date(`${dateStr}T00:00:00`);
   const dow = d.getDay();

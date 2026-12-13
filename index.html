@@ -23,6 +23,44 @@
       };
     </script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- 管理者・確認消込: PC向け行・列クロスヘア（細ポインタのみ） -->
+    <style>
+      @media (hover: hover) and (pointer: fine) {
+        .kss-overview-grid tbody tr.kss-crosshair-row > td {
+          background-image: linear-gradient(
+            rgba(148, 163, 184, 0.14),
+            rgba(148, 163, 184, 0.14)
+          );
+        }
+        .kss-overview-grid tbody tr.kss-crosshair-row > td.kss-sticky-name {
+          background-color: #f1f5f9;
+          background-image: none;
+        }
+        .kss-overview-grid tbody tr.kss-crosshair-row > td.kss-sticky-group {
+          background-color: #f8fafc;
+          background-image: none;
+        }
+        .kss-overview-grid .kss-crosshair-col {
+          background-image: linear-gradient(
+            rgba(125, 211, 252, 0.22),
+            rgba(125, 211, 252, 0.22)
+          );
+        }
+        .kss-overview-grid thead .kss-crosshair-col {
+          background-image: linear-gradient(
+            rgba(125, 211, 252, 0.28),
+            rgba(125, 211, 252, 0.28)
+          );
+        }
+        /* 行×列の交点は少しだけ濃く */
+        .kss-overview-grid tbody tr.kss-crosshair-row > td.kss-crosshair-col {
+          background-image: linear-gradient(
+            rgba(56, 189, 248, 0.2),
+            rgba(56, 189, 248, 0.2)
+          );
+        }
+      }
+    </style>
 <script type="importmap">
 {
   "imports": {

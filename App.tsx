@@ -450,6 +450,7 @@ const App: React.FC = () => {
           onLogout={handleLogout}
           onSaved={handleEditSaved}
           onNoteSaved={handleNoteSaved}
+          isAdmin={isAdminUser}
         />
       )}
 

@@ -64,7 +64,7 @@ const AdminManualTour: React.FC = () => (
           </li>
           <li>
             <strong className="text-slate-900">左メニュー</strong>
-            … 確認・消込／利用者／グループ／期間・休日／入場URL／CSV出力
+            … 確認・消込／利用者／グループ／期間・休日／入場URL／予約帳チェック／CSV出力
           </li>
         </ul>
         <div className="mt-6">
@@ -101,6 +101,10 @@ const AdminManualTour: React.FC = () => (
             {
               t: '入場URL',
               d: '管理者用・一般用URLのコピーと再発行。',
+            },
+            {
+              t: '予約帳チェック',
+              d: 'プライ予約帳.xlsmとアプリの指を突合。結果は新しいタブ（書き込みなし）。',
             },
             {
               t: 'CSV出力',

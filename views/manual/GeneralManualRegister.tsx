@@ -169,8 +169,9 @@ const GeneralManualRegister: React.FC = () => (
             日付が少ないように見えるとき
           </h3>
           <p className="mt-2 text-sm font-medium leading-relaxed text-slate-600">
-            「表示切替」にチェックが付いていると、予定がまだ決まっていない日（「未入力」や「△」の日）だけが出ます。
-            〇や×を入れた日も含めて全部見たいときは、そのチェックを外してください。
+            編集画面に出るのは<strong>当日以降</strong>の予定だけです（昨日以前は変更できません）。
+            さらに「表示切替」にチェックが付いていると、未入力や「△」の日だけに絞られます。
+            当日以降の〇や×も含めて見たいときは、そのチェックを外してください。
           </p>
         </div>
         <div className="rounded-[1.5rem] border border-slate-200/80 bg-white/90 p-5 shadow-sm">

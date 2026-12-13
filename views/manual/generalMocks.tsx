@@ -260,13 +260,11 @@ export const EditScheduleScreenMock: React.FC<{
 
       <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-sm">
         <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border border-indigo-500 bg-indigo-600">
-            <i className="fas fa-check text-[8px] text-white" />
-          </span>
+          <span className="mt-0.5 flex h-4 w-4 shrink-0 rounded border border-slate-300 bg-white" />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-black text-slate-800">表示切替</p>
+            <p className="text-sm font-black text-slate-800">表示切替（未入力・△のみ）</p>
             <p className="break-words text-[11px] font-bold leading-snug text-slate-600">
-              入力が必要な日のみ表示中（未入力・△のみ表示中）
+              初期はオフ。オンにすると未入力・△だけに絞れます（編集できるのは当日以降）
             </p>
           </div>
         </div>

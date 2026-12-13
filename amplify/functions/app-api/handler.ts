@@ -265,6 +265,35 @@ function toDateKey(year: number, monthIndex: number, day: number): string {
   return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+/** クライアント services/calendarTone.getTodayKeyJst と同期（Asia/Tokyo の暦日） */
+function getTodayKeyJst(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tokyo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const y = parts.find((p) => p.type === 'year')?.value;
+  const m = parts.find((p) => p.type === 'month')?.value;
+  const d = parts.find((p) => p.type === 'day')?.value;
+  if (!y || !m || !d) {
+    return toDateKey(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  }
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * 一般メンバーは JST 当日より前の予定を変更できない。
+ * 管理者・オーナーは過去日の訂正可。
+ */
+function assertMemberScheduleDateWritable(session: Session, date: string) {
+  if (session.role === 'ADMIN' || session.role === 'OWNER') return;
+  const todayKey = getTodayKeyJst();
+  if (date < todayKey) {
+    fail('FORBIDDEN', 'past dates are read-only for members');
+  }
+}
+
 /** クライアント services/lodgingSchedule.prevDateKey と同期 */
 function prevDateKey(dateKey: string): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
@@ -1633,6 +1662,7 @@ export const handler = async (event: { arguments: Args }) => {
           }
         }
         for (const update of updates) {
+          assertMemberScheduleDateWritable(session, update.date);
           await assertNominationWriteAllowed(
             session,
             update.userId,
@@ -1676,6 +1706,7 @@ export const handler = async (event: { arguments: Args }) => {
           }
         }
         for (const update of updates) {
+          assertMemberScheduleDateWritable(session, update.date);
           await assertNominationWriteAllowed(
             session,
             userId,
