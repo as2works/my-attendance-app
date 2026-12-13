@@ -1,15 +1,11 @@
 import * as XLSX from 'xlsx';
-import {
-  ReservationNomRow,
-  classifyReservationTime,
-} from './reconcileNominations';
+import { ReservationNomRow } from './reconcileNominations';
 
 const DATE_SHEET_RE = /^(\d{4})年(\d{1,2})月(\d{1,2})日/;
 
 export type ColumnMapping = {
-  /** 0-based column index */
+  /** 0-based column index（講師名／旧・指名） */
   nominationCol: number;
-  timeCol: number;
   /** 1-based header row */
   headerRow: number;
 };
@@ -60,6 +56,16 @@ function sheetToMatrix(ws: XLSX.WorkSheet): unknown[][] {
   }) as unknown[][];
 }
 
+/** 講師名列（現行）／旧「指名」列を検出。完全一致を優先 */
+export function findInstructorColumnIndex(headers: string[]): number {
+  const exactPreferred = ['講師名', '指名'];
+  for (const name of exactPreferred) {
+    const i = headers.findIndex((h) => h === name);
+    if (i >= 0) return i;
+  }
+  return headers.findIndex((h) => h.includes('講師名') || h.includes('指名'));
+}
+
 function findHeaderMapping(matrix: unknown[][]): {
   mapping: ColumnMapping | null;
   candidates: { row: number; headers: string[] }[];
@@ -74,13 +80,9 @@ function findHeaderMapping(matrix: unknown[][]): {
     if (headers.some((h) => h)) {
       candidates.push({ row: r + 1, headers });
     }
-    const nomIdx = headers.findIndex((h) => h === '指名' || h.includes('指名'));
-    const timeIdx = headers.findIndex((h) => h === '時間' || h === '時間帯' || h.includes('時間'));
-    if (nomIdx >= 0 && timeIdx >= 0 && !mapping) {
-      mapping = { nominationCol: nomIdx, timeCol: timeIdx, headerRow: r + 1 };
-    } else if (nomIdx >= 0 && !mapping) {
-      // 時間列が無い場合は後でマッピングUI。仮に -1
-      mapping = null;
+    const nomIdx = findInstructorColumnIndex(headers);
+    if (nomIdx >= 0 && !mapping) {
+      mapping = { nominationCol: nomIdx, headerRow: r + 1 };
     }
   }
   return { mapping, candidates };
@@ -145,14 +147,9 @@ export function extractReservationNominations(
       const row = matrix[r] || [];
       const instructor = cellToString(row[mapping.nominationCol]);
       if (!instructor) continue;
-      const timeRaw = cellToString(row[mapping.timeCol]);
-      const slot = classifyReservationTime(timeRaw || null);
-      if (slot === 'skip') continue;
       rows.push({
         date,
         instructorName: instructor,
-        timeRaw,
-        slot,
         sheetName: name,
         rowNumber: r + 1,
       });

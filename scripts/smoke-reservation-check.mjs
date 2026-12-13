@@ -1,5 +1,5 @@
 /**
- * 予約帳パース＋突合の煙テスト（ブラウザ外）
+ * 予約帳パースの煙テスト（ブラウザ外）
  * Usage: node scripts/smoke-reservation-check.mjs [path-to-xlsm]
  */
 import * as XLSX from 'xlsx';
@@ -24,16 +24,12 @@ function normalizePersonName(name) {
     .replace(/[\u3000\s]+/g, '')
     .trim();
 }
-function classifyReservationTime(raw) {
-  if (raw == null) return 'any';
-  const s = String(raw).trim();
-  if (!s) return 'any';
-  const compact = s.replace(/[\u3000\s]+/g, '');
-  if (/^OP$/i.test(compact)) return 'skip';
-  if (compact === '1日' || compact === '一日' || compact === '終日') return 'full';
-  if (compact === 'AM' || compact === '午前') return 'am';
-  if (compact === 'PM' || compact === '午後') return 'pm';
-  return 'any';
+function findInstructorCol(headers) {
+  for (const n of ['講師名', '指名']) {
+    const i = headers.indexOf(n);
+    if (i >= 0) return i;
+  }
+  return headers.findIndex((h) => h.includes('講師名') || h.includes('指名'));
 }
 
 const wb = XLSX.read(readFileSync(path), { type: 'buffer', cellDates: true });
@@ -49,41 +45,24 @@ for (const name of wb.SheetNames) {
     raw: true,
   });
   const headers = (matrix[1] || []).map((c) => (c == null ? '' : String(c).trim()));
-  const j = headers.indexOf('指名');
-  const t = headers.indexOf('時間');
-  if (j < 0 || t < 0) throw new Error(`header missing on ${name}: ${headers.join('|')}`);
+  const j = findInstructorCol(headers);
+  if (j < 0) throw new Error(`instructor header missing on ${name}: ${headers.join('|')}`);
   for (let r = 2; r < matrix.length; r++) {
     const nom = matrix[r]?.[j];
     if (nom == null || String(nom).trim() === '') continue;
-    const timeRaw = matrix[r]?.[t];
-    const slot = classifyReservationTime(timeRaw);
-    if (slot === 'skip') continue;
-    rows.push({ date, instructorName: String(nom).trim(), slot, timeRaw });
+    rows.push({ date, instructorName: String(nom).trim() });
   }
 }
 
-// aggregate
 const map = new Map();
 for (const row of rows) {
   const nameKey = normalizePersonName(row.instructorName);
   const key = `${row.date}|${nameKey}`;
-  let a = map.get(key);
-  if (!a) {
-    a = { ...row, nameKey, hasFull: false, hasAm: false, hasPm: false, hasAny: false };
-    map.set(key, a);
+  if (!map.has(key)) {
+    map.set(key, { date: row.date, name: row.instructorName, exp: '指系のいずれか' });
   }
-  if (row.slot === 'full') a.hasFull = true;
-  else if (row.slot === 'am') a.hasAm = true;
-  else if (row.slot === 'pm') a.hasPm = true;
-  else a.hasAny = true;
 }
-const expected = [];
-for (const a of map.values()) {
-  if (a.hasFull || (a.hasAm && a.hasPm)) expected.push({ ...a, exp: '指' });
-  else if (a.hasAm) expected.push({ ...a, exp: '指AM' });
-  else if (a.hasPm) expected.push({ ...a, exp: '指PM' });
-  else if (a.hasAny) expected.push({ ...a, exp: 'any' });
-}
+const expected = [...map.values()];
 
 console.log(
   JSON.stringify(
@@ -92,11 +71,7 @@ console.log(
       dateSheets,
       rawNomRows: rows.length,
       expected: expected.length,
-      sampleExpected: expected.slice(0, 8).map((e) => ({
-        date: e.date,
-        name: e.instructorName,
-        exp: e.exp,
-      })),
+      sampleExpected: expected.slice(0, 8),
       spaceNorm: normalizePersonName('鈴 木　慎司') === '鈴木慎司',
     },
     null,

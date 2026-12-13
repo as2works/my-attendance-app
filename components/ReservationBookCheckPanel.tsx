@@ -9,6 +9,7 @@ import {
 import {
   ColumnMapping,
   extractReservationNominations,
+  findInstructorColumnIndex,
   inspectReservationWorkbook,
   listHeaderOptions,
   ParsedWorkbookMeta,
@@ -76,10 +77,12 @@ const ReservationBookCheckPanel: React.FC<Props> = ({ config }) => {
       setMapping(inspected.suggestedMapping);
       if (inspected.suggestedMapping) {
         setNotice(
-          `列を自動検出: 指名=列${inspected.suggestedMapping.nominationCol + 1} / 時間=列${inspected.suggestedMapping.timeCol + 1}（${inspected.suggestedMapping.headerRow}行目）`
+          `列を自動検出: 講師名=列${inspected.suggestedMapping.nominationCol + 1}（${inspected.suggestedMapping.headerRow}行目）`
         );
       } else {
-        setNotice('「指名」「時間」列を自動検出できませんでした。下で列を選んでください。');
+        setNotice(
+          '「講師名」（または旧「指名」）列を自動検出できませんでした。下で列を選んでください。'
+        );
       }
     } catch (e) {
       console.error(e);
@@ -93,8 +96,8 @@ const ReservationBookCheckPanel: React.FC<Props> = ({ config }) => {
       setError(!config ? '期間設定を読み込んでから実行してください' : 'ファイルと列の対応を確認してください');
       return;
     }
-    if (mapping.nominationCol < 0 || mapping.timeCol < 0) {
-      setError('指名列と時間列を両方選んでください');
+    if (mapping.nominationCol < 0) {
+      setError('講師名列を選んでください');
       return;
     }
     setBusy(true);
@@ -163,7 +166,7 @@ const ReservationBookCheckPanel: React.FC<Props> = ({ config }) => {
             予約帳チェック
           </h3>
           <p className="mt-2 text-xs sm:text-sm font-medium text-slate-500 leading-relaxed">
-            プライ予約帳（.xlsm）をこの端末で読み取り、当日以降の指名とアプリの「指／指AM／指PM」を突合します。
+            プライ予約帳（.xlsm）の講師名と、アプリの「指／指AM／指PM」の有無を突合します（時間帯は見ません）。
             ファイルはサーバーに保存しません。結果は新しいタブに表示し、アプリへは書き込みません。
           </p>
         </div>
@@ -194,11 +197,11 @@ const ReservationBookCheckPanel: React.FC<Props> = ({ config }) => {
               </p>
             ) : (
               <p className="text-[11px] font-medium text-emerald-700">
-                「指名」「時間」を自動検出しました。違う場合は下で変更できます。
+                「講師名」列を自動検出しました。違う場合は下で変更できます。
               </p>
             )}
 
-            <div className="grid gap-3 sm:grid-cols-1">
+            <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-xs font-bold text-slate-600">
                 見出し行
                 <select
@@ -208,14 +211,10 @@ const ReservationBookCheckPanel: React.FC<Props> = ({ config }) => {
                     const row = Number(e.target.value);
                     const opt = headerOptions.find((h) => h.row === row);
                     if (!opt) return;
-                    const nomIdx = opt.headers.findIndex((h) => h === '指名' || h.includes('指名'));
-                    const timeIdx = opt.headers.findIndex(
-                      (h) => h === '時間' || h === '時間帯' || h.includes('時間')
-                    );
+                    const nomIdx = findInstructorColumnIndex(opt.headers);
                     setMapping({
                       headerRow: row,
                       nominationCol: nomIdx >= 0 ? nomIdx : mapping?.nominationCol ?? -1,
-                      timeCol: timeIdx >= 0 ? timeIdx : mapping?.timeCol ?? -1,
                     });
                   }}
                 >
@@ -230,62 +229,32 @@ const ReservationBookCheckPanel: React.FC<Props> = ({ config }) => {
                 </select>
               </label>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-xs font-bold text-slate-600">
-                  指名列
-                  <select
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800"
-                    value={mapping?.nominationCol ?? ''}
-                    onChange={(e) =>
-                      setMapping((prev) =>
-                        prev
-                          ? { ...prev, nominationCol: Number(e.target.value) }
-                          : {
-                              headerRow: headerOptions[0]?.row || 2,
-                              nominationCol: Number(e.target.value),
-                              timeCol: -1,
-                            }
-                      )
-                    }
-                  >
-                    <option value="" disabled>
-                      選択…
+              <label className="block text-xs font-bold text-slate-600">
+                講師名列
+                <select
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800"
+                  value={mapping?.nominationCol ?? ''}
+                  onChange={(e) =>
+                    setMapping((prev) =>
+                      prev
+                        ? { ...prev, nominationCol: Number(e.target.value) }
+                        : {
+                            headerRow: headerOptions[0]?.row || 2,
+                            nominationCol: Number(e.target.value),
+                          }
+                    )
+                  }
+                >
+                  <option value="" disabled>
+                    選択…
+                  </option>
+                  {(selectedHeader?.headers || []).map((h, i) => (
+                    <option key={`n-${i}`} value={i} disabled={!h}>
+                      {i + 1}列: {h || '（空）'}
                     </option>
-                    {(selectedHeader?.headers || []).map((h, i) => (
-                      <option key={`n-${i}`} value={i} disabled={!h}>
-                        {i + 1}列: {h || '（空）'}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-xs font-bold text-slate-600">
-                  時間列
-                  <select
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800"
-                    value={mapping?.timeCol ?? ''}
-                    onChange={(e) =>
-                      setMapping((prev) =>
-                        prev
-                          ? { ...prev, timeCol: Number(e.target.value) }
-                          : {
-                              headerRow: headerOptions[0]?.row || 2,
-                              nominationCol: -1,
-                              timeCol: Number(e.target.value),
-                            }
-                      )
-                    }
-                  >
-                    <option value="" disabled>
-                      選択…
-                    </option>
-                    {(selectedHeader?.headers || []).map((h, i) => (
-                      <option key={`t-${i}`} value={i} disabled={!h}>
-                        {i + 1}列: {h || '（空）'}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+                  ))}
+                </select>
+              </label>
             </div>
           </div>
         )}
@@ -293,7 +262,7 @@ const ReservationBookCheckPanel: React.FC<Props> = ({ config }) => {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={busy || !wb || !mapping || mapping.nominationCol < 0 || mapping.timeCol < 0}
+            disabled={busy || !wb || !mapping || mapping.nominationCol < 0}
             onClick={() => void runCheck()}
             className="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-black shadow-md disabled:bg-slate-300 disabled:shadow-none"
           >
@@ -316,8 +285,12 @@ const ReservationBookCheckPanel: React.FC<Props> = ({ config }) => {
 
         <ul className="text-[11px] sm:text-xs text-slate-500 space-y-1.5 list-disc list-inside font-medium">
           <li>対象は日本時間の当日以降で、予約帳に日付シートがある日だけです。</li>
-          <li>同日に同じ講師の AM と PM がある場合は「指」（1日）として突合します。</li>
-          <li>OP は指名対象外です。時間空欄・想定外の時間は「指系のいずれか」で確認します。</li>
+          <li>
+            講師名が入っている行が対象です（OP 含む）。アプリは指／指AM／指PM のいずれかがあれば一致です。
+          </li>
+          <li>
+            アプリの指AM／指PM は「半日出勤＋指名」の意味であり、予約帳の午前／午後枠とは対応させません。
+          </li>
           <li>修正は確認・消込から手動で行います（この機能では書き込みません）。</li>
         </ul>
       </div>

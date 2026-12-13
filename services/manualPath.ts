@@ -167,7 +167,7 @@ export const ADMIN_MANUAL_PAGES: ManualNavPage[] = [
     path: `${ADMIN_MANUAL_PATH}/reservation`,
     title: '予約帳チェック',
     short: '予約帳チェック',
-    desc: 'プライ予約帳.xlsmとアプリの指を突合し、未反映・余分を確認する',
+    desc: 'プライ予約帳の講師名とアプリの指系を突合し、未反映・余分を確認する',
     inToc: true,
     section: '毎日の作業',
   },
